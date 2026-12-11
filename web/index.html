@@ -4,6 +4,13 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <!-- Needed from the first paint: without it phones lay the loading screen
+       out at ~980px desktop width (tiny spinner, desktop photo) until
+       Flutter starts and adds this tag, making everything jump in size.
+       Same content Flutter's engine sets (full_page_embedding_strategy.dart);
+       the flt-viewport attribute marks it as Flutter's own, so the engine
+       replaces it without logging a duplicate-tag warning. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" flt-viewport>
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   
   <!-- SEO Meta Tags -->
@@ -43,12 +50,13 @@
     html, body { margin: 0; height: 100%; background: #0f172a; }
     #splash {
       position: fixed; inset: 0; z-index: 0;
-      background: #0f172a url("assets/assets/images/welcome.jpg") center / cover no-repeat;
+      background: #0f172a center / cover no-repeat;
       transition: opacity .4s ease;
     }
-    @media (max-width: 599px), (max-height: 599px) {
-      #splash { background-image: url("assets/assets/images/welcome_mobile.jpg"); }
-    }
+    /* Which photo is decided by the script below, with the same rule as
+       WelcomeScreen, so the loading screen and the app always match. */
+    html.splash-desktop #splash { background-image: url("assets/assets/images/welcome.jpg"); }
+    html.splash-mobile #splash { background-image: url("assets/assets/images/welcome_mobile.jpg"); }
     #splash .spinner {
       position: absolute; left: 50%; top: 50%;
       width: 36px; height: 36px; margin: -18px 0 0 -18px;
@@ -76,15 +84,23 @@
         document.documentElement.classList.add('deeplink');
         return;
       }
-      // Home only: start fetching the welcome photo straight away.
-      [['welcome.jpg', '(min-width: 600px) and (min-height: 600px)'],
-       ['welcome_mobile.jpg', '(max-width: 599px), (max-height: 599px)']
-      ].forEach(function (img) {
-        var l = document.createElement('link');
-        l.rel = 'preload'; l.as = 'image'; l.media = img[1];
-        l.href = 'assets/assets/images/' + img[0];
-        document.head.appendChild(l);
-      });
+      // Home only. Pick the same photo WelcomeScreen will show: it uses the
+      // mobile photo when MediaQuery's shortestSide < 600 (the window size
+      // in CSS px, given the viewport tag above). The screen-size check is
+      // a backstop so a phone still gets the mobile photo even if its
+      // browser reports a desktop-width layout before Flutter starts.
+      var de = document.documentElement;
+      var isMobile =
+        Math.min(window.innerWidth || de.clientWidth, window.innerHeight || de.clientHeight) < 600 ||
+        Math.min(screen.width, screen.height) < 600;
+      var img = isMobile ? 'welcome_mobile.jpg' : 'welcome.jpg';
+      de.classList.add(isMobile ? 'splash-mobile' : 'splash-desktop');
+
+      // Start fetching that photo straight away.
+      var l = document.createElement('link');
+      l.rel = 'preload'; l.as = 'image';
+      l.href = 'assets/assets/images/' + img;
+      document.head.appendChild(l);
     })();
   </script>
   
