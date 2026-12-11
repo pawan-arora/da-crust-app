@@ -141,6 +141,10 @@ class _RestaurantClosedScreenState extends State<RestaurantClosedScreen> {
                             height: 64,
                             borderRadius: 50,
                             loaderStrokeWidth: 2,
+                            placeholder: Image.asset(
+                              AppAssets.logo,
+                              fit: BoxFit.cover,
+                            ),
                             errorWidget: const Icon(
                               Icons.storefront,
                               size: 28,

@@ -73,6 +73,10 @@ flutter:
   assets:
     - assets/images/
     - assets/gif/
+    # Bundled so the welcome title renders in Playfair Display immediately
+    # instead of waiting on a runtime fetch from fonts.gstatic.com
+    # (google_fonts picks these up automatically by file name).
+    - assets/google_fonts/
     - assets/config.env
   #   - images/a_dot_ham.jpeg
 

@@ -32,7 +32,8 @@ Cloud Functions (`functions/`, Node 20):
 cd functions && npm install
 npm run serve     # firebase emulators:start --only functions
 npm run shell      # firebase functions:shell
-npm run deploy      # firebase deploy --only functions
+npm run deploy      # firebase deploy --only functions — no --project, so this deploys to PRODUCTION
+firebase deploy --only functions --project da-crust-dev   # deploy functions to dev
 npm run logs        # firebase functions:log
 ```
 `functions/` has no lint or test script, so the Flutter checks (`flutter analyze`, `flutter test`) are the only automated checks in this repo.
@@ -104,4 +105,4 @@ All scheduling (pickup times, restaurant hours, auto-reopen) is pinned to NZ loc
 
 ### Deployment
 
-GitHub Actions (`.github/workflows/firebase-hosting-merge.yml`) builds and deploys to Firebase Hosting on push to the `prod` branch (this repo's default/main branch); `firebase-hosting-pull-request.yml` builds a preview channel per PR. Work happens on `dev` and reaches `prod` through a PR, so merging to `prod` is a production release. Cloud Functions are not deployed by CI; deploy them by hand with `npm run deploy`. Both workflows write `assets/config.env` from the `ENV_FILE` secret and always build with `--dart-define=ENV=prod`, so PR previews talk to the production backend. The Flutter version (`3.41.6`) is deliberately pinned in both workflows rather than floating on `stable` — bump it intentionally (and re-test) rather than letting CI silently pick up a new release; keep it in sync with local dev.
+GitHub Actions (`.github/workflows/firebase-hosting-merge.yml`) builds and deploys to Firebase Hosting on push to the `prod` branch (this repo's default/main branch); `firebase-hosting-pull-request.yml` builds a preview channel per PR. Work happens on `dev` and reaches `prod` through a PR, so merging to `prod` is a production release. Cloud Functions are not deployed by CI; deploy them by hand (`npm run deploy` for prod, or `firebase deploy --only functions --project da-crust-dev` for dev). Both workflows write `assets/config.env` from the `ENV_FILE` secret and always build with `--dart-define=ENV=prod`, so PR previews talk to the production backend. The Flutter version (`3.41.6`) is deliberately pinned in both workflows rather than floating on `stable` — bump it intentionally (and re-test) rather than letting CI silently pick up a new release; keep it in sync with local dev.
