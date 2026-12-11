@@ -62,26 +62,28 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   }
 
   Future<void> _startSequence() async {
-    final dataFuture = RestaurantService.instance.fetchRestaurantData();
-
-    // Let background show first
-    await Future.delayed(const Duration(milliseconds: 600));
+    // main() has already fetched and cached the restaurant data before
+    // runApp, so this resolves straight away on a normal load.
+    final data = await RestaurantService.instance.fetchRestaurantData();
     if (!mounted) return;
 
-    // Start fade animation
-    await _fadeController.forward();
+    setState(() {
+      restaurantData = data;
+      isDataLoading = false;
+      showContent = true;
+      isRestaurantClosed = RestaurantService.instance.isRestaurantClosed;
+    });
 
-    final data = await dataFuture;
-
-    if (mounted) {
-      setState(() {
-        restaurantData = data;
-        isDataLoading = false;
-        showContent = true;
-        isRestaurantClosed = RestaurantService.instance.isRestaurantClosed;
-        _fadeController.value = 0.78;
-      });
-    }
+    // Intro: show the photo on its own for a moment, then darken it while
+    // the logo, title and buttons fade in together (content opacity is tied
+    // to the same controller), ending on the usual overlay strength (0.78).
+    await Future.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+    _fadeController.animateTo(
+      0.78,
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOut,
+    );
   }
 
   @override
@@ -163,134 +165,148 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             },
           ),
 
-          SafeArea(
-            child: Column(
-              children: [
-                const Spacer(
-                  flex: 2,
-                ), // pushes content down a bit like the image
-                // ========== LOGO ==========
-                if (showContent && logo != null && logo.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(2.5),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFFF5E6C8).withValues(alpha: 0.85),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: RoundedNetworkImage(
-                      imageUrl: logo,
-                      width: 64,
-                      height: 64,
-                      borderRadius: 50,
-                      loaderStrokeWidth: 2,
-                      errorWidget: const Icon(
-                        Icons.storefront,
-                        size: 28,
-                        color: Colors.white54,
-                      ),
-                    ),
-                  ),
-
-                const SizedBox(height: 18),
-
-                // ========== TITLE (matches the screenshot font + size) ==========
-                if (showContent)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Text(
-                      // Force the exact two-line look from the image
-                      name,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.playfairDisplay(
-                        fontSize: 34, // large like the image
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFFF5E6C8), // creamy gold
-                        height: 1.15,
-                        letterSpacing: 0.3,
-                      ),
-                    ),
-                  ),
-
-                const SizedBox(height: 10),
-
-                // ========== ADDRESS ==========
-                if (showContent && fullAddress.isNotEmpty)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.location_on,
-                        size: 15,
-                        color: const Color(0xFF10B981), // same green
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        fullAddress,
-                        style: TextStyle(
-                          fontSize: 13.5,
+          FadeTransition(
+            // Content goes from invisible to fully visible as the overlay
+            // fades in (controller 0 → 0.78).
+            opacity: CurvedAnimation(
+              parent: _fadeController,
+              curve: const Interval(0.0, 0.78),
+            ),
+            child: SafeArea(
+              child: Column(
+                children: [
+                  const Spacer(
+                    flex: 2,
+                  ), // pushes content down a bit like the image
+                  // ========== LOGO ==========
+                  if (showContent && logo != null && logo.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(2.5),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
                           color: const Color(
                             0xFFF5E6C8,
-                          ).withValues(alpha: 0.92),
-                          fontWeight: FontWeight.w500,
+                          ).withValues(alpha: 0.85),
+                          width: 1.5,
                         ),
                       ),
-                    ],
-                  ),
+                      child: RoundedNetworkImage(
+                        imageUrl: logo,
+                        width: 64,
+                        height: 64,
+                        borderRadius: 50,
+                        loaderStrokeWidth: 2,
+                        placeholder: Image.asset(
+                          AppAssets.logo,
+                          fit: BoxFit.cover,
+                        ),
+                        errorWidget: const Icon(
+                          Icons.storefront,
+                          size: 28,
+                          color: Colors.white54,
+                        ),
+                      ),
+                    ),
 
-                const Spacer(
-                  flex: 6,
-                ), // big space so buttons sit near the bottom like the image
-                // ========== BUTTONS ==========
-                if (showContent)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 36),
-                    child: Row(
+                  const SizedBox(height: 18),
+
+                  // ========== TITLE (matches the screenshot font + size) ==========
+                  if (showContent)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Text(
+                        // Force the exact two-line look from the image
+                        name,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.playfairDisplay(
+                          fontSize: 34, // large like the image
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFFF5E6C8), // creamy gold
+                          height: 1.15,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ),
+
+                  const SizedBox(height: 10),
+
+                  // ========== ADDRESS ==========
+                  if (showContent && fullAddress.isNotEmpty)
+                    Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // About Us
-                        SizedBox(
-                          width: 140,
-                          child: PillButton(
-                            text: "About Us",
-                            isPrimary: false,
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => AboutScreen(
-                                    aboutText: aboutText,
-                                    restaurantName: name,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+                        Icon(
+                          Icons.location_on,
+                          size: 15,
+                          color: const Color(0xFF10B981), // same green
                         ),
-                        const SizedBox(width: 14),
-                        // ORDER NOW
-                        SizedBox(
-                          width: 140,
-                          child: PillButton(
-                            text: "ORDER NOW",
-                            isPrimary: true,
-                            onTap: () {
-                              hasHomeScreenInitialized = true;
-                              Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const HomeScreen(),
-                                ),
-                              );
-                            },
+                        const SizedBox(width: 4),
+                        Text(
+                          fullAddress,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: const Color(
+                              0xFFF5E6C8,
+                            ).withValues(alpha: 0.92),
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                     ),
-                  ),
-              ],
+
+                  const Spacer(
+                    flex: 6,
+                  ), // big space so buttons sit near the bottom like the image
+                  // ========== BUTTONS ==========
+                  if (showContent)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 36),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          // About Us
+                          SizedBox(
+                            width: 140,
+                            child: PillButton(
+                              text: "About Us",
+                              isPrimary: false,
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => AboutScreen(
+                                      aboutText: aboutText,
+                                      restaurantName: name,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          // ORDER NOW
+                          SizedBox(
+                            width: 140,
+                            child: PillButton(
+                              text: "ORDER NOW",
+                              isPrimary: true,
+                              onTap: () {
+                                hasHomeScreenInitialized = true;
+                                Navigator.pushReplacement(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const HomeScreen(),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],

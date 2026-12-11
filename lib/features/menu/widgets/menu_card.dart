@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:da_crust_app/features/cart/state/cart_manager.dart';
 import 'package:da_crust_app/data/model/menu_item.dart';
 import 'package:da_crust_app/features/menu/widgets/menu_card_image_header.dart';
 import 'package:da_crust_app/features/menu/widgets/size_selection_dialog.dart';
+import 'package:da_crust_app/features/menu/widgets/skeleton_card.dart';
 import 'package:da_crust_app/features/menu/widgets/item_quantity_stepper.dart';
 import 'package:da_crust_app/features/menu/widgets/spice_selection_dialog.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +22,46 @@ class MenuCard extends StatefulWidget {
 
 class _MenuCardState extends State<MenuCard> {
   bool _isHovered = false;
+
+  // Grey skeleton until the photo has painted. The real card is built
+  // underneath from the start so its image loads through SafeMenuImage's
+  // safe <img> path (no separate CanvasKit preload — that was the source of
+  // the random blank images fixed in 9a62a58).
+  bool _imageReady = false;
+
+  // Safety net: never leave a card grey if the image never reports back
+  // (e.g. a stalled request) — show the real card after a few seconds.
+  Timer? _skeletonTimeout;
+
+  @override
+  void initState() {
+    super.initState();
+    _startSkeletonTimeout();
+  }
+
+  @override
+  void didUpdateWidget(covariant MenuCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.imagePath != widget.item.imagePath) {
+      _imageReady = false;
+      _startSkeletonTimeout();
+    }
+  }
+
+  @override
+  void dispose() {
+    _skeletonTimeout?.cancel();
+    super.dispose();
+  }
+
+  void _startSkeletonTimeout() {
+    _skeletonTimeout?.cancel();
+    _skeletonTimeout = Timer(const Duration(seconds: 8), _onImageLoaded);
+  }
+
+  void _onImageLoaded() {
+    if (mounted && !_imageReady) setState(() => _imageReady = true);
+  }
 
   void _showSizeSelectionDialog(BuildContext context) {
     showDialog(
@@ -56,8 +99,10 @@ class _MenuCardState extends State<MenuCard> {
       customizationText = "Spice Level";
     }
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _isHovered = true),
+    final card = MouseRegion(
+      onEnter: (_) {
+        if (_imageReady) setState(() => _isHovered = true);
+      },
       onExit: (_) => setState(() => _isHovered = false),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
@@ -73,7 +118,10 @@ class _MenuCardState extends State<MenuCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // 🌟 3. Removed the originalPrice parameter from the header widget
-                MenuCardImageHeader(item: widget.item),
+                MenuCardImageHeader(
+                  item: widget.item,
+                  onImageLoaded: _onImageLoaded,
+                ),
 
                 Expanded(
                   child: Padding(
@@ -380,6 +428,24 @@ class _MenuCardState extends State<MenuCard> {
           ),
         ),
       ),
+    );
+
+    return Stack(
+      children: [
+        card,
+        if (!_imageReady)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                color: Theme.of(context).cardColor,
+                elevation: 1,
+                // 140 px image block, same as the real card's image header.
+                child: const SkeletonCard(availableHeight: 350),
+              ),
+            ),
+          ),
+      ],
     );
   }
 

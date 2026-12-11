@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <script src="https://js.stripe.com/v3/"></script>
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
@@ -28,7 +27,66 @@
 
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <script src="https://www.google.com/recaptcha/api.js?render=explicit" async defer></script>
+  <!-- Speed up first load: open connections to the hosts the app needs
+       before Flutter asks for them (CanvasKit + Firebase SDK, Firestore,
+       Google Fonts). The welcome photo is preloaded by the script further
+       down, on the homepage only. -->
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://firestore.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+  <!-- Loading screen shown while Flutter boots. It uses the same background
+       image and framing (BoxFit.cover, centred) as WelcomeScreen, so the
+       hand-off to the app is seamless instead of a blank white page.
+       Removed from Dart after the first frame (see removeSplash below). -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f172a; }
+    #splash {
+      position: fixed; inset: 0; z-index: 0;
+      background: #0f172a url("assets/assets/images/welcome.jpg") center / cover no-repeat;
+      transition: opacity .4s ease;
+    }
+    @media (max-width: 599px), (max-height: 599px) {
+      #splash { background-image: url("assets/assets/images/welcome_mobile.jpg"); }
+    }
+    #splash .spinner {
+      position: absolute; left: 50%; top: 50%;
+      width: 36px; height: 36px; margin: -18px 0 0 -18px;
+      border: 3px solid rgba(245, 230, 200, .35);
+      border-top-color: #f5e6c8; border-radius: 50%;
+      background: rgba(15, 23, 42, .45);
+      box-shadow: 0 0 0 8px rgba(15, 23, 42, .45);
+      animation: splash-spin .9s linear infinite;
+    }
+    @keyframes splash-spin { to { transform: rotate(360deg); } }
+
+    /* Opening a page other than home (e.g. back from Stripe/Paymark to
+       /#/checkout, or /#/success): no loading screen at all, exactly as
+       before it existed. The page then appears in one go, which feels
+       instant; a spinner (or the welcome photo) would only draw attention
+       to the reload. */
+    html.deeplink, html.deeplink body { background: #fff; }
+    html.deeplink #splash { display: none; }
+  </style>
+  <script>
+    (function () {
+      // The app uses hash URLs (/#/checkout); fall back to the path.
+      var route = (location.hash.replace(/^#/, '') || location.pathname).split('?')[0];
+      if (route && route !== '/') {
+        document.documentElement.classList.add('deeplink');
+        return;
+      }
+      // Home only: start fetching the welcome photo straight away.
+      [['welcome.jpg', '(min-width: 600px) and (min-height: 600px)'],
+       ['welcome_mobile.jpg', '(max-width: 599px), (max-height: 599px)']
+      ].forEach(function (img) {
+        var l = document.createElement('link');
+        l.rel = 'preload'; l.as = 'image'; l.media = img[1];
+        l.href = 'assets/assets/images/' + img[0];
+        document.head.appendChild(l);
+      });
+    })();
+  </script>
   
   <script>
     var currentCaptchaToken = null;
@@ -41,22 +99,54 @@
       currentCaptchaToken = null;
     }
 
-    // 🌟 2. NEW: A function Flutter can call to force the render
+    // reCAPTCHA is only needed by the review dialog, so its script (several
+    // hundred KB) is loaded on first use instead of on every page load.
+    var captchaLoad = null;
+    function loadCaptchaScript() {
+      if (window.grecaptcha && window.grecaptcha.render) return Promise.resolve();
+      if (!captchaLoad) {
+        captchaLoad = new Promise(function (resolve, reject) {
+          window.onCaptchaApiLoaded = resolve;
+          var s = document.createElement('script');
+          s.src = 'https://www.google.com/recaptcha/api.js?render=explicit&onload=onCaptchaApiLoaded';
+          s.async = true;
+          s.onerror = function () { captchaLoad = null; reject(); };
+          document.head.appendChild(s);
+        });
+      }
+      return captchaLoad;
+    }
+
+    // Called from Flutter (add_review_dialog.dart) to render the widget.
     function forceRenderCaptcha(containerId, siteKey) {
-      // We use a slight timeout to ensure Flutter has finished attaching the Div to the screen
-      setTimeout(function() {
-        if (window.grecaptcha) {
+      if (!siteKey) {
+        // grecaptcha.render throws "Missing required parameters: sitekey".
+        console.warn('reCAPTCHA not rendered: RECAPTCHA_SITE_KEY is missing from assets/config.env');
+        return;
+      }
+      loadCaptchaScript().then(function () {
+        // Slight delay so Flutter has finished attaching the div to the page.
+        setTimeout(function () {
           window.grecaptcha.render(containerId, {
             'sitekey': siteKey,
             'callback': 'onCaptchaSuccess',
             'expired-callback': 'onCaptchaExpired'
           });
-        }
-      }, 300);
+        }, 300);
+      });
+    }
+
+    // Called from Flutter (main.dart) once the first frame is on screen.
+    function removeSplash() {
+      var el = document.getElementById('splash');
+      if (!el) return;
+      el.style.opacity = '0';
+      setTimeout(function () { el.remove(); }, 450);
     }
   </script>
 </head>
 <body>
+  <div id="splash" aria-hidden="true"><div class="spinner"></div></div>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

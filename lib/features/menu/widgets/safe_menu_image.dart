@@ -3,14 +3,21 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 class SafeMenuImage extends StatefulWidget {
-  final String imagePath; // This now expects the full https:// URL from Firestore
+  final String
+  imagePath; // This now expects the full https:// URL from Firestore
   final double height;
   final double width;
+
+  /// Called once when the image has painted (or failed and the fallback is
+  /// shown), so a parent can swap out its skeleton placeholder.
+  final VoidCallback? onLoaded;
+
   const SafeMenuImage({
     super.key,
     required this.imagePath,
     this.height = 140,
     this.width = double.infinity,
+    this.onLoaded,
   });
 
   @override
@@ -25,19 +32,30 @@ class _SafeMenuImageState extends State<SafeMenuImage> {
   // browser's native <img> element instead of endlessly retrying the same
   // decode that will just fail again.
   bool _useHtmlFallback = false;
+  bool _reportedLoaded = false;
 
   @override
   void didUpdateWidget(covariant SafeMenuImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imagePath != widget.imagePath) {
       _useHtmlFallback = false;
+      _reportedLoaded = false;
     }
+  }
+
+  void _reportLoaded() {
+    if (_reportedLoaded || widget.onLoaded == null) return;
+    _reportedLoaded = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onLoaded!();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     // Safety check: Make sure we actually have a valid HTTP URL
     if (widget.imagePath.isEmpty || !widget.imagePath.startsWith('http')) {
+      _reportLoaded();
       return _fallback(reason: "Invalid or empty URL", error: null);
     }
 
@@ -65,8 +83,14 @@ class _SafeMenuImageState extends State<SafeMenuImage> {
         webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
         loadingBuilder: (_, child, progress) =>
             progress == null ? child : _loading(),
-        errorBuilder: (_, error, _) =>
-            _fallback(reason: "Image.network (HTML) error", error: error),
+        frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
+          if (frame != null || wasSynchronouslyLoaded) _reportLoaded();
+          return child;
+        },
+        errorBuilder: (_, error, _) {
+          _reportLoaded();
+          return _fallback(reason: "Image.network (HTML) error", error: error);
+        },
       );
     }
 
@@ -92,6 +116,15 @@ class _SafeMenuImageState extends State<SafeMenuImage> {
       memCacheWidth: cacheWidth,
 
       placeholder: (_, _) => _loading(),
+      imageBuilder: (_, imageProvider) {
+        _reportLoaded();
+        return Image(
+          image: imageProvider,
+          height: widget.height,
+          width: widget.width,
+          fit: BoxFit.cover,
+        );
+      },
 
       errorWidget: (_, _, error) {
         debugPrint("❌ Image Load Failed (CachedNetworkImage)");
@@ -112,9 +145,7 @@ class _SafeMenuImageState extends State<SafeMenuImage> {
     return Container(
       height: widget.height,
       color: Colors.grey.shade200,
-      child: const Center(
-        child: CircularProgressIndicator(),
-      ),
+      child: const Center(child: CircularProgressIndicator()),
     );
   }
 

@@ -4,24 +4,31 @@ import 'package:flutter/material.dart';
 
 class MenuCardImageHeader extends StatelessWidget {
   final MenuItem item;
-  
+
+  /// Forwarded to [SafeMenuImage.onLoaded].
+  final VoidCallback? onImageLoaded;
+
   // 🌟 1. originalPrice parameter removed; we use item.originalPrice now.
 
   const MenuCardImageHeader({
     super.key,
     required this.item,
+    this.onImageLoaded,
   });
 
   @override
   Widget build(BuildContext context) {
     // 🌟 2. Updated discount logic to check the boolean flag and ensure the original price is valid
-    bool hasDiscount = item.isDiscounted && 
-                       item.originalPrice != null && 
-                       item.originalPrice! > item.displayPrice;
-                       
+    bool hasDiscount =
+        item.isDiscounted &&
+        item.originalPrice != null &&
+        item.originalPrice! > item.displayPrice;
+
     // 🌟 3. Calculate percentage based on the model's new properties
     int discountPercent = hasDiscount
-        ? (((item.originalPrice! - item.displayPrice) / item.originalPrice!) * 100).round()
+        ? (((item.originalPrice! - item.displayPrice) / item.originalPrice!) *
+                  100)
+              .round()
         : 0;
 
     return SizedBox(
@@ -30,7 +37,7 @@ class MenuCardImageHeader extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          SafeMenuImage(imagePath: item.imagePath),
+          SafeMenuImage(imagePath: item.imagePath, onLoaded: onImageLoaded),
           if (hasDiscount)
             Positioned(
               top: 10,
